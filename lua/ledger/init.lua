@@ -1,5 +1,6 @@
 ---@class LedgerNvimOpts
----@field patterns? string[] File patterns to watch (autoparse). Defaults to { "*.ledger", "*.ldg" }.
+---@field filetypes? string[] Filetypes to watch (autoparse). Defaults to { "ledger" }.
+---@field patterns? string[] Deprecated. Use `filetypes` instead.
 ---@field bank_accounts? string[] List of bank accounts used for totals (exact account names).
 
 ---@alias LedgerAccount string
@@ -32,14 +33,49 @@ function M.setup(opts)
   local parser = require("ledger.parser")
 
   local group = vim.api.nvim_create_augroup("LedgerNvim", { clear = true })
-  local patterns = M.opts.patterns or { "*.ledger", "*.ldg" }
+  local filetypes = M.opts.filetypes or { "ledger" }
 
-  vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost", "InsertLeave" }, {
+  vim.api.nvim_create_autocmd("FileType", {
     group = group,
-    pattern = patterns,
+    pattern = filetypes,
     callback = function(args)
-      local ast = parser.parse_buffer(args.buf)
-      vim.b[args.buf].ledger_ast = ast
+      vim.api.nvim_buf_create_user_command(args.buf, "LedgerShowAST", function()
+        require("ledger").show_ast(args.buf)
+      end, {})
+
+      vim.api.nvim_buf_create_user_command(args.buf, "LedgerFormat", function()
+        require("ledger").format_buffer_inplace(args.buf)
+      end, {})
+
+      vim.api.nvim_buf_create_user_command(args.buf, "LedgerSelectDate", function(fopts)
+        require("ledger").select_transactions_command(fopts.args, args.buf)
+      end, { nargs = "?" })
+
+      vim.api.nvim_buf_create_user_command(args.buf, "LedgerReport", function(fopts)
+        require("ledger").report_command(fopts.args, args.buf)
+      end, { nargs = "?" })
+
+      vim.api.nvim_buf_create_user_command(args.buf, "LedgerSelectPayee", function()
+        require("ledger").select_payee_at_cursor(args.buf)
+      end, {})
+
+      vim.api.nvim_buf_create_user_command(args.buf, "LedgerSelectAmount", function()
+        require("ledger").select_amount_at_cursor(args.buf)
+      end, {})
+
+      vim.api.nvim_buf_create_user_command(args.buf, "LedgerAddEntry", function()
+        require("ledger").add_entry_from_history(args.buf)
+      end, {})
+
+      vim.b[args.buf].ledger_ast = parser.parse_buffer(args.buf)
+
+      vim.api.nvim_create_autocmd({ "BufWritePost", "InsertLeave", "TextChanged" }, {
+        group = group,
+        buffer = args.buf,
+        callback = function(buf_args)
+          vim.b[buf_args.buf].ledger_ast = parser.parse_buffer(buf_args.buf)
+        end,
+      })
     end,
   })
 end
@@ -101,6 +137,12 @@ end
 ---@return nil
 function M.format_buffer_inplace(bufnr)
   bufnr = bufnr or 0
+  local ast = vim.b[bufnr] and vim.b[bufnr].ledger_ast or nil
+  if not ast then
+    local parser = require("ledger.parser")
+    ast = parser.parse_buffer(bufnr)
+    vim.b[bufnr].ledger_ast = ast
+  end
   local lines = M.format_buffer(bufnr)
   if not lines or #lines == 0 then
     return
@@ -137,6 +179,12 @@ end
 ---@return nil
 function M.select_transactions_command(date, bufnr)
   bufnr = bufnr or 0
+  local ast = vim.b[bufnr] and vim.b[bufnr].ledger_ast or nil
+  if not ast then
+    local parser = require("ledger.parser")
+    ast = parser.parse_buffer(bufnr)
+    vim.b[bufnr].ledger_ast = ast
+  end
   local target = date
   if not target or target == "" then
     local utils = require("ledger.utils")
@@ -301,6 +349,12 @@ end
 function M.report_command(date, bufnr)
   local target = date
   bufnr = bufnr or 0
+  local ast = vim.b[bufnr] and vim.b[bufnr].ledger_ast or nil
+  if not ast then
+    local parser = require("ledger.parser")
+    ast = parser.parse_buffer(bufnr)
+    vim.b[bufnr].ledger_ast = ast
+  end
   if not target or target == "" then
     local utils = require("ledger.utils")
     local node = utils.transaction_at_cursor(bufnr)
@@ -318,6 +372,12 @@ end
 ---@return nil
 function M.select_payee_at_cursor(bufnr)
   bufnr = bufnr or 0
+  local ast = vim.b[bufnr] and vim.b[bufnr].ledger_ast or nil
+  if not ast then
+    local parser = require("ledger.parser")
+    ast = parser.parse_buffer(bufnr)
+    vim.b[bufnr].ledger_ast = ast
+  end
   local utils = require("ledger.utils")
   local range = utils.payee_range_at_cursor(bufnr)
   if not range then
@@ -333,6 +393,12 @@ end
 ---@return nil
 function M.select_amount_at_cursor(bufnr)
   bufnr = bufnr or 0
+  local ast = vim.b[bufnr] and vim.b[bufnr].ledger_ast or nil
+  if not ast then
+    local parser = require("ledger.parser")
+    ast = parser.parse_buffer(bufnr)
+    vim.b[bufnr].ledger_ast = ast
+  end
   local utils = require("ledger.utils")
   local range = utils.amount_range_at_cursor(bufnr)
   if not range then
@@ -420,10 +486,11 @@ local function pick_transaction(items, on_choice)
 
   local ok_telescope, pickers = pcall(require, "telescope.pickers")
   if ok_telescope then
-    local finders = require("telescope.finders")
-    local conf = require("telescope.config").values
-    local actions = require("telescope.actions")
     local action_state = require("telescope.actions.state")
+    local actions = require("telescope.actions")
+    local conf = require("telescope.config").values
+    local finders = require("telescope.finders")
+    local previewers = require("telescope.previewers")
 
     pickers
       .new({}, {
@@ -433,12 +500,19 @@ local function pick_transaction(items, on_choice)
           entry_maker = function(item)
             return {
               value = item,
-              display = item.display,
-              ordinal = item.display,
+              display = item.txn.text,
+              ordinal = item.txn.text,
             }
           end,
         }),
         sorter = conf.generic_sorter({}),
+        previewer = previewers.new_buffer_previewer({
+          title = "Preview",
+          define_preview = function(self, entry, _)
+            vim.api.nvim_set_option_value("filetype", "ledger", { buf = self.state.bufnr })
+            vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, false, vim.split(entry.value.display, "\n"))
+          end,
+        }),
         attach_mappings = function(prompt_bufnr, _)
           actions.select_default:replace(function()
             local selection = action_state.get_selected_entry()
@@ -456,16 +530,24 @@ local function pick_transaction(items, on_choice)
 
   local ok_mini, mini_pick = pcall(require, "mini.pick")
   if ok_mini then
+    local mini_items = {}
+    for _, item in ipairs(items) do
+      local mini_item = { text = item.txn.text, value = item }
+      table.insert(mini_items, mini_item)
+    end
     mini_pick.start({
       source = {
         name = "Ledger Transactions",
-        items = items,
-        show = function(item)
-          return item.display
+        items = mini_items,
+        preview = function(bufnr, item)
+          vim.api.nvim_set_option_value("filetype", "ledger", { buf = bufnr })
+          vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, vim.split(item.value.display, "\n"))
         end,
         choose = function(item)
-          if item and item.txn then
-            on_choice(item.txn)
+          if item then
+            vim.schedule(function()
+              on_choice(item.value.txn)
+            end)
           end
         end,
       },
@@ -477,7 +559,7 @@ local function pick_transaction(items, on_choice)
 end
 
 ---Create a new entry by copying a past transaction or the most recent one.
----Prompts for date (calendar.nvim) and payee (vim.ui.input).
+---Prompts for date and payee (vim.ui.input).
 ---@param bufnr? integer
 ---@return nil
 function M.add_entry_from_history(bufnr)
@@ -518,16 +600,10 @@ function M.add_entry_from_history(bufnr)
         local db = utils.normalize_date(b.date)
         return da > db -- reverse order: most recent first
       end)
-      local filtered = {}
-      for _, txn in ipairs(matches) do
-        if utils.normalize_date(txn.date) <= target_date then
-          table.insert(filtered, txn)
-        end
-      end
-      if #filtered > 0 then
+      if #matches > 0 then
         local items = {}
         local formatter = require("ledger.format")
-        for _, txn in ipairs(filtered) do
+        for _, txn in ipairs(matches) do
           local lines = formatter.format_transaction(txn)
           local display = table.concat(lines, "\n")
           table.insert(items, {
@@ -539,7 +615,6 @@ function M.add_entry_from_history(bufnr)
           if not selected then
             return
           end
-          local formatter = require("ledger.format")
           local cloned = clone_transaction(selected, target_date, selected.payee or "")
           local lines = formatter.format_transaction(cloned)
           if #lines == 0 then
@@ -548,10 +623,10 @@ function M.add_entry_from_history(bufnr)
           local line_count = vim.api.nvim_buf_line_count(bufnr)
           local last_line = vim.api.nvim_buf_get_lines(bufnr, line_count - 1, line_count, false)[1] or ""
           local to_add = {}
-          local offset = 1;
+          local offset = 1
           if last_line ~= "" then
             table.insert(to_add, "")
-            offset = 2;
+            offset = 2
           end
           for _, line in ipairs(lines) do
             table.insert(to_add, line)
@@ -562,13 +637,29 @@ function M.add_entry_from_history(bufnr)
         end)
       else
         local recent = utils.most_recent_transaction(ast, bufnr)
-        if not recent then
-          vim.notify("ledger.nvim: no transactions available to copy", vim.log.levels.WARN)
-          return
-        end
         local formatter = require("ledger.format")
-        local cloned = clone_transaction(recent, target_date, payee)
-        local lines = formatter.format_transaction(cloned)
+        local txn
+        if recent then
+          txn = clone_transaction(recent, target_date, payee)
+        else
+          txn = {
+            type = "transaction",
+            date = target_date,
+            payee = payee,
+            postings = {
+              {
+                type = "posting",
+                account = "Expenses:Other",
+                amount = { type = "amount", quantity = "0", commodity = "EUR" },
+              },
+              {
+                type = "posting",
+                account = "Bank:Checking",
+              },
+            },
+          }
+        end
+        local lines = formatter.format_transaction(txn)
         if #lines == 0 then
           return
         end

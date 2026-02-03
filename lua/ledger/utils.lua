@@ -377,7 +377,7 @@ end
 ---@param ast LedgerAst
 ---@param regex string
 ---@param bufnr? integer
----@return LedgerTransaction[]|nil matches
+---@return LedgerTransaction[] matches
 ---@return string|nil err
 function M.transactions_by_payee(ast, regex, bufnr)
   bufnr = bufnr or 0
@@ -386,7 +386,7 @@ function M.transactions_by_payee(ast, regex, bufnr)
   end
   local ok, re = pcall(vim.regex, "\\c" .. regex)
   if not ok then
-    return nil, "invalid payee regex"
+    return {}, "invalid payee regex"
   end
   local matches = {}
   for _, node in ipairs(ast.children) do

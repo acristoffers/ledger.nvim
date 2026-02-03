@@ -17,7 +17,7 @@ SETUP                                                             *ledger-setup*
 
 >lua
   require("ledger").setup({
-    patterns = { "*.ledger", "*.ldg" },
+    filetypes = { "ledger" },
     bank_accounts = {
       "Bank:Checking:BNP",
       "Bank:Checking:NuBank",
@@ -29,7 +29,7 @@ SETUP                                                             *ledger-setup*
 
 Configuration options:
 
-- patterns: file patterns to parse automatically (default: *.ledger, *.ldg)
+- filetypes: filetypes to parse automatically (default: ledger)
 - bank_accounts: list of bank accounts used for daily changes/totals
 
 ==============================================================================

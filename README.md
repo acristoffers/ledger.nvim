@@ -20,7 +20,7 @@ This plugin is intended for Ledger-style files (e.g., `*.ledger`, `*.ldg`).
   "acristoffers/ledger.nvim",
   config = function()
     require("ledger").setup({
-      patterns = { "*.ledger", "*.ldg" },
+      filetypes = { "ledger" },
       bank_accounts = {
         "Bank:Checking:Revolut",
         "Bank:Checking:Wise",
@@ -37,7 +37,7 @@ use({
   "acristoffers/ledger.nvim",
   config = function()
     require("ledger").setup({
-      patterns = { "*.ledger", "*.ldg" },
+      filetypes = { "ledger" },
       bank_accounts = {
         "Bank:Checking:Revolut",
         "Bank:Checking:Wise",
@@ -54,7 +54,7 @@ Plug 'acristoffers/ledger.nvim'
 
 lua << EOF
 require("ledger").setup({
-  patterns = { "*.ledger", "*.ldg" },
+  filetypes = { "ledger" },
   bank_accounts = {
     "Bank:Checking:Revolut",
     "Bank:Checking:Wise",
@@ -83,8 +83,8 @@ EOF
 
 ```lua
 require("ledger").setup({
-  -- File patterns to parse automatically on BufRead/BufWrite/InsertLeave
-  patterns = { "*.ledger", "*.ldg" },
+  -- Filetypes to parse automatically
+  filetypes = { "ledger" },
 
   -- List of bank accounts used for daily changes/totals
   bank_accounts = {
@@ -114,11 +114,11 @@ All functions live in `require("ledger")`.
 
 ```lua
 ---@class LedgerNvimOpts
----@field patterns? string[]
+---@field filetypes? string[]
 ---@field bank_accounts? string[]
 
 require("ledger").setup({
-  patterns = { "*.ledger", "*.ldg" },
+  filetypes = { "ledger" },
   bank_accounts = { "Bank:Checking:Revolut" },
 })
 ```
