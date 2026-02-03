@@ -513,6 +513,11 @@ function M.add_entry_from_history(bufnr)
         vim.notify("ledger.nvim: " .. err, vim.log.levels.WARN)
         return
       end
+      table.sort(matches, function(a, b)
+        local da = utils.normalize_date(a.date)
+        local db = utils.normalize_date(b.date)
+        return da > db -- reverse order: most recent first
+      end)
       local filtered = {}
       for _, txn in ipairs(matches) do
         if utils.normalize_date(txn.date) <= target_date then

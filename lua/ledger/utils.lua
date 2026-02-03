@@ -388,10 +388,9 @@ function M.transactions_by_payee(ast, regex, bufnr)
   if not ok then
     return nil, "invalid payee regex"
   end
-  local bufname = vim.api.nvim_buf_get_name(bufnr)
   local matches = {}
   for _, node in ipairs(ast.children) do
-    if node.type == "transaction" and (node.file == bufname or bufname == "") then
+    if node.type == "transaction" then
       local payee = node.payee or ""
       if re:match_str(payee) then
         table.insert(matches, node)
