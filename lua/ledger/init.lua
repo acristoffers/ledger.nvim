@@ -548,13 +548,16 @@ function M.add_entry_from_history(bufnr)
           local line_count = vim.api.nvim_buf_line_count(bufnr)
           local last_line = vim.api.nvim_buf_get_lines(bufnr, line_count - 1, line_count, false)[1] or ""
           local to_add = {}
+          local offset = 1;
           if last_line ~= "" then
             table.insert(to_add, "")
+            offset = 2;
           end
           for _, line in ipairs(lines) do
             table.insert(to_add, line)
           end
           vim.api.nvim_buf_set_lines(bufnr, line_count, line_count, false, to_add)
+          vim.api.nvim_win_set_cursor(0, { line_count + offset, 0 })
           M.parse_buffer(bufnr)
         end)
       else
@@ -572,13 +575,16 @@ function M.add_entry_from_history(bufnr)
         local line_count = vim.api.nvim_buf_line_count(bufnr)
         local last_line = vim.api.nvim_buf_get_lines(bufnr, line_count - 1, line_count, false)[1] or ""
         local to_add = {}
+        local offset = 1
         if last_line ~= "" then
           table.insert(to_add, "")
+          offset = 2
         end
         for _, line in ipairs(lines) do
           table.insert(to_add, line)
         end
         vim.api.nvim_buf_set_lines(bufnr, line_count, line_count, false, to_add)
+        vim.api.nvim_win_set_cursor(0, { line_count + offset, 0 })
         M.parse_buffer(bufnr)
       end
     end)
